@@ -48,6 +48,8 @@ jobs:
       - name: Merge upstream and route the result
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          # without this gh prefers the `upstream` remote and targets linuxserver/docker-signal
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           git config user.name "${BOT_NAME}"
