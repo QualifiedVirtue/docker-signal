@@ -48,6 +48,8 @@ jobs:
       - name: Merge upstream and route the result
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          # without this gh prefers the `upstream` remote and targets linuxserver/docker-signal
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           git config user.name "${BOT_NAME}"
@@ -70,8 +72,14 @@ jobs:
           if git rev-parse -q --verify "origin/${SYNC_BRANCH}" >/dev/null; then
             TIP="origin/${SYNC_BRANCH}"
             if git merge-base --is-ancestor "${UP}" "${TIP}"; then
-              echo "${SYNC_BRANCH} already contains ${UP_SHA}; waiting on review." | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
+              OPEN_PR=$(gh pr list --head "${SYNC_BRANCH}" --base "${BASE_BRANCH}" --state open --json number --jq '.[0].number // empty')
+              if [ -n "${OPEN_PR}" ]; then
+                echo "${SYNC_BRANCH} already contains ${UP_SHA}; waiting on review in #${OPEN_PR}." | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              # a previous run pushed the branch but never opened the PR
+              # (e.g. it failed or the PR was closed); redo the sync so one exists
+              echo "${SYNC_BRANCH} contains ${UP_SHA} but has no open PR; re-syncing."
             fi
             if ! git merge-base --is-ancestor "${TIP}" "${UP}" \
               && [ "$(git log -1 --format=%ce "${TIP}")" != "${BOT_EMAIL}" ]; then
